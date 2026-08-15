@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Corrida de Leito">
+<meta name="theme-color" content="#0F1720">
+<title>Corrida de Leito</title>
+<style>
+  :root{
+    --ink:#0F1720;
+    --surface:#FFFFFF;
+    --canvas:#EAEEF2;
+    --line:#D3DBE3;
+    --muted:#5A6875;
+    --accent:#155E75;
+    --accent-soft:#E1EEF3;
+    --verde:#1F7A52;
+    --ambar:#B46B05;
+    --vermelho:#B4362C;
+    --radius:14px;
+    --pad:16px;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--canvas);color:var(--ink);font-family:var(--sans);
+    font-size:16px;line-height:1.45;
+    padding-bottom:env(safe-area-inset-bottom);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:560px;margin:0 auto;padding:0 12px 120px}
+
+  /* ---------- tipografia utilitária ---------- */
+  .eyebrow{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  h1{font-size:19px;letter-spacing:-.02em;margin:0;font-weight:700}
+  h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;font-family:var(--mono);color:var(--muted);margin:22px 0 10px;font-weight:600}
+  h3{font-size:15px;margin:0 0 4px;font-weight:650}
+  p{margin:0 0 8px}
+  .small{font-size:13px;color:var(--muted)}
+
+  /* ---------- topo ---------- */
+  header.top{
+    position:sticky;top:0;z-index:30;background:var(--ink);color:#fff;
+    padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
+  }
+  header.top .inner{max-width:560px;margin:0 auto;display:flex;align-items:center;gap:10px}
+  header.top h1{color:#fff}
+  header.top .eyebrow{color:#8FA3B2}
+  .backbtn{background:none;border:0;color:#fff;font-size:22px;line-height:1;padding:6px 8px 6px 0;cursor:pointer}
+
+  /* ---------- cartão de paciente: a etiqueta de leito é o âncora ---------- */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:10px;overflow:hidden}
+  .pcard{display:flex;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+         margin-bottom:10px;padding:0;cursor:pointer;overflow:hidden;font:inherit;color:inherit}
+  .pcard:active{transform:scale(.995)}
+  .bedtag{flex:0 0 66px;background:var(--ink);color:#fff;display:flex;flex-direction:column;
+          align-items:center;justify-content:center;padding:12px 4px;gap:2px}
+  .bedtag .lbl{font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:#8FA3B2}
+  .bedtag .n{font-family:var(--mono);font-size:26px;font-weight:600;line-height:1}
+  .prail{flex:0 0 5px}
+  .pbody{flex:1;padding:11px 13px;min-width:0}
+  .pbody .nm{font-weight:650;font-size:16px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pbody .dx{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .metaline{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+
+  .pill{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11px;
+        letter-spacing:.04em;padding:3px 8px;border-radius:999px;background:var(--canvas);color:var(--muted)}
+  .pill.verde{background:#E4F1EA;color:var(--verde)}
+  .pill.ambar{background:#FBF0DC;color:var(--ambar)}
+  .pill.vermelho{background:#F8E4E2;color:var(--vermelho)}
+  .pill.alerta{background:#F8E4E2;color:var(--vermelho)}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .bg-verde{background:var(--verde)} .bg-ambar{background:var(--ambar)} .bg-vermelho{background:var(--vermelho)}
+
+  /* ---------- botões ---------- */
+  button{font:inherit}
+  .btn{display:block;width:100%;padding:15px;border-radius:12px;border:1px solid var(--ink);
+       background:var(--ink);color:#fff;font-weight:600;font-size:16px;cursor:pointer}
+  .btn.ghost{background:var(--surface);color:var(--ink);border-color:var(--line)}
+  .btn.accent{background:var(--accent);border-color:var(--accent)}
+  .btn:active{opacity:.85}
+  .btn.sm{padding:11px;font-size:15px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+  .fab{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+       background:linear-gradient(to top,var(--canvas) 62%,rgba(234,238,242,0));z-index:20}
+  .fab .inner{max-width:560px;margin:0 auto}
+
+  /* ---------- abas ---------- */
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 12px;background:var(--ink);
+        position:sticky;top:0;z-index:25;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs .inner{display:flex;gap:6px;max-width:560px;margin:0 auto}
+  .tab{white-space:nowrap;padding:7px 13px;border-radius:999px;border:1px solid #2C3A46;background:transparent;
+       color:#B7C6D2;font-size:14px;cursor:pointer}
+  .tab.on{background:#fff;color:var(--ink);border-color:#fff;font-weight:600}
+
+  /* ---------- chips de formulário ---------- */
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 6px}
+  .chip{padding:9px 13px;border-radius:999px;border:1px solid var(--line);background:var(--surface);
+        color:var(--ink);font-size:14px;cursor:pointer}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .chip.on.verde{background:var(--verde);border-color:var(--verde)}
+  .chip.on.ambar{background:var(--ambar);border-color:var(--ambar)}
+  .chip.on.vermelho{background:var(--vermelho);border-color:var(--vermelho)}
+
+  label.f{display:block;margin:14px 0 5px}
+  input,select,textarea{
+    width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);
+    font:inherit;color:var(--ink);font-size:16px}
+  input[type=number]{font-family:var(--mono)}
+  textarea{min-height:80px;resize:vertical}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vital label{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;
+               text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+  .vital input{padding:10px;text-align:center}
+
+  /* ---------- listas ---------- */
+  .item{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:8px}
+  .item .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .stripe{border-left:4px solid var(--line);padding-left:11px}
+  .stripe.verde{border-left-color:var(--verde)}
+  .stripe.ambar{border-left-color:var(--ambar)}
+  .stripe.vermelho{border-left-color:var(--vermelho)}
+  .rowbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .mini{padding:6px 11px;border-radius:8px;border:1px solid var(--line);background:var(--canvas);
+        font-size:13px;cursor:pointer;color:var(--ink)}
+  .mini.done{background:var(--verde);border-color:var(--verde);color:#fff}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .kv:last-child{border-bottom:0}
+  .kv .k{color:var(--muted);font-size:14px}
+  .kv .v{text-align:right;font-size:14px;font-weight:550}
+
+  .empty{border:1px dashed var(--line);border-radius:12px;padding:20px;text-align:center;color:var(--muted);
+         background:rgba(255,255,255,.5);font-size:14px}
+
+  /* ---------- painel deslizante ---------- */
+  #sheet{position:fixed;inset:0;z-index:60;display:none;background:var(--canvas);overflow-y:auto;
+         -webkit-overflow-scrolling:touch}
+  #sheet.open{display:block;animation:up .22s ease-out}
+  @keyframes up{from{transform:translateY(16px);opacity:.4}to{transform:none;opacity:1}}
+  @media (prefers-reduced-motion:reduce){#sheet.open{animation:none}}
+  .sheethead{position:sticky;top:0;background:var(--ink);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 12px 12px;z-index:5}
+  .sheethead .inner{max-width:560px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .xbtn{background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:6px}
+
+  .banner{background:#FBF0DC;border:1px solid #E8D2A4;color:#6B4A05;border-radius:10px;
+          padding:9px 12px;font-size:12.5px;margin:12px 0}
+  .foot{color:var(--muted);font-size:11.5px;text-align:center;margin:26px 0 0;line-height:1.5}
+  .spark{display:block}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<div id="root"></div>
+<div id="sheet" role="dialog" aria-modal="true"></div>
+
+<script>
+"use strict";
+
+/* =========================================================================
+   1. ARMAZENAMENTO
+   Grava no armazenamento persistente quando disponível; fora dele, usa o
+   armazenamento do próprio navegador. Nada sai do aparelho em hipótese alguma.
+   ========================================================================= */
+const KEY = "corrida_de_leito_v1";
+const Store = (() => {
+  const hasWS = typeof window !== "undefined" && window.storage && typeof window.storage.get === "function";
+  let mem = null;
+  return {
+    async load(){
+      if (hasWS){
+        try { const r = await window.storage.get(KEY); return r && r.value ? JSON.parse(r.value) : null; }
+        catch(e){ return null; }
+      }
+      try { const raw = window.localStorage.getItem(KEY); return raw ? JSON.parse(raw) : null; }
+      catch(e){ return mem; }
+    },
+    async save(state){
+      const v = JSON.stringify(state);
+      if (hasWS){ try { await window.storage.set(KEY, v); return; } catch(e){ mem = state; return; } }
+      try { window.localStorage.setItem(KEY, v); } catch(e){ mem = state; }
+    }
+  };
+})();
+
+/* =========================================================================
+   2. ESTADO E UTILITÁRIOS
+   ========================================================================= */
+let S = { patients:[], evolutions:[], problems:[], conducts:[], tasks:[], labs:[] };
+let view = { name:"home", patientId:null, tab:"resumo", sort:"leito" };
+
+const uid = () => "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8);
+const today = () => new Date().toISOString().slice(0,10);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const br = s => esc(s).replace(/\n/g,"<br>");
+const fmt = iso => { if(!iso) return "—"; const [y,m,d]=iso.split("-"); return d+"/"+m; };
+const fmtFull = iso => { if(!iso) return "—"; const [y,m,d]=iso.split("-"); return d+"/"+m+"/"+y; };
+
+function age(birth){
+  if(!birth) return "—";
+  const b = new Date(birth+"T00:00:00"), n = new Date();
+  let a = n.getFullYear()-b.getFullYear();
+  const mm = n.getMonth()-b.getMonth();
+  if (mm<0 || (mm===0 && n.getDate()<b.getDate())) a--;
+  return a;
+}
+function dayOfStay(adm){
+  if(!adm) return 1;
+  const a = new Date(adm+"T00:00:00"), n = new Date(today()+"T00:00:00");
+  return Math.max(1, Math.round((n-a)/86400000) + 1);
+}
+let saveTimer = null;
+function persist(){ clearTimeout(saveTimer); saveTimer = setTimeout(()=>Store.save(S), 250); }
+function commit(){ persist(); render(); }
+
+const P  = id => S.patients.find(p=>p.id===id);
+const openTasks   = pid => S.tasks.filter(t=>t.patientId===pid && t.status==="pendente");
+const evosOf      = pid => S.evolutions.filter(e=>e.patientId===pid).sort((a,b)=>b.date.localeCompare(a.date));
+const problemsOf  = pid => S.problems.filter(p=>p.patientId===pid);
+const conductsOf  = pid => S.conducts.filter(c=>c.patientId===pid).sort((a,b)=>b.date.localeCompare(a.date));
+const labsOf      = pid => S.labs.filter(l=>l.patientId===pid);
+
+const STATUS = { estavel:{cor:"verde",txt:"Estável"}, atencao:{cor:"ambar",txt:"Atenção"}, critico:{cor:"vermelho",txt:"Crítico"} };
+const TREND  = { melhorando:{cor:"verde",txt:"Melhorando"}, estavel:{cor:"ambar",txt:"Em acompanhamento"}, piorando:{cor:"vermelho",txt:"Piorando"} };
+const PRIO   = { alta:{cor:"vermelho",txt:"Alta"}, media:{cor:"ambar",txt:"Média"}, baixa:{cor:"verde",txt:"Baixa"} };
+
+const ANALITOS = [
+  {k:"HB",   n:"Hemoglobina", u:"g/dL"},
+  {k:"LEUCO",n:"Leucócitos",  u:"/mm³"},
+  {k:"PLAQ", n:"Plaquetas",   u:"/mm³"},
+  {k:"CREAT",n:"Creatinina",  u:"mg/dL"},
+  {k:"UREIA",n:"Ureia",       u:"mg/dL"},
+  {k:"NA",   n:"Sódio",       u:"mEq/L"},
+  {k:"K",    n:"Potássio",    u:"mEq/L"},
+  {k:"PCR",  n:"PCR",         u:"mg/L"},
+  {k:"GLIC", n:"Glicemia",    u:"mg/dL"}
+];
+const CONDUTAS = ["Medicação iniciada","Medicação suspensa","Ajuste de dose","Exame solicitado","Parecer solicitado","Procedimento","Cuidado geral","Outra"];
+const CHECKLIST = ["Antibiótico","Profilaxia de TEV","Acesso venoso","Sonda vesical","Oxigênio","Analgesia","Glicemia","Dieta","Mobilização","Fisioterapia","Dispositivos","Critérios de alta"];
+
+/* =========================================================================
+   3. TELA INICIAL
+   ========================================================================= */
+function homeView(){
+  const hoje = today();
+  const due = S.tasks
+    .filter(t => t.status==="pendente" && t.dueDate && t.dueDate <= hoje)
+    .sort((a,b) => (a.priority==="alta"?0:a.priority==="media"?1:2) - (b.priority==="alta"?0:b.priority==="media"?1:2));
+
+  let ps = S.patients.filter(p=>!p.deletedAt && !p.dischargedAt);
+  ps.sort((a,b) => {
+    if (view.sort==="leito")     return String(a.bed).localeCompare(String(b.bed), "pt", {numeric:true});
+    if (view.sort==="gravidade"){ const o={critico:0,atencao:1,estavel:2}; return o[a.status]-o[b.status]; }
+    if (view.sort==="pendencias")return openTasks(b.id).length - openTasks(a.id).length;
+    return a.name.localeCompare(b.name,"pt");
+  });
+
+  return `
+  <header class="top"><div class="inner">
+    <div style="flex:1">
+      <div class="eyebrow">${new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})}</div>
+      <h1>Corrida de Leito</h1>
+    </div>
+    <div style="text-align:right">
+      <div class="eyebrow">Leitos</div>
+      <div class="num" style="font-size:22px;font-weight:600">${ps.length}</div>
+    </div>
+  </div></header>
+
+  <div class="wrap">
+    ${S.patients.length ? "" : `<div class="banner">Nenhum paciente ainda. Cadastre o primeiro ou carregue três pacientes fictícios para conhecer o app.</div>`}
+
+    <h2>Pendências de hoje</h2>
+    ${due.length ? due.map(t=>{
+      const p = P(t.patientId); if(!p) return "";
+      const c = PRIO[t.priority].cor;
+      return `<div class="item stripe ${c}">
+        <div class="top">
+          <div style="min-width:0">
+            <div style="font-weight:600">${esc(t.description)}</div>
+            <div class="small">Leito ${esc(p.bed)} · ${esc(p.name)} · vence ${fmt(t.dueDate)}</div>
+          </div>
+          <button class="mini done" data-act="task-done" data-id="${t.id}">Feito</button>
+        </div>
+      </div>`;
+    }).join("") : `<div class="empty">Nada vencendo hoje.</div>`}
+
+    <h2>Minha enfermaria</h2>
+    <div class="chips">
+      ${[["leito","Leito"],["gravidade","Gravidade"],["pendencias","Pendências"],["nome","Nome"]]
+        .map(([k,l])=>`<button class="chip ${view.sort===k?"on":""}" data-act="sort" data-v="${k}">${l}</button>`).join("")}
+    </div>
+
+    ${ps.length ? ps.map(p=>{
+      const st = STATUS[p.status], np = openTasks(p.id).length;
+      return `<button class="pcard" data-act="open" data-id="${p.id}">
+        <div class="bedtag"><div class="lbl">LEITO</div><div class="n">${esc(p.bed)}</div></div>
+        <div class="prail bg-${st.cor}"></div>
+        <div class="pbody">
+          <div class="nm">${esc(p.name)}</div>
+          <div class="dx">${esc(p.mainDx || "Sem diagnóstico registrado")}</div>
+          <div class="metaline">
+            <span class="pill num">${age(p.birthDate)}a</span>
+            <span class="pill num">D${dayOfStay(p.admittedAt)}</span>
+            <span class="pill ${st.cor}"><span class="dot bg-${st.cor}"></span>${st.txt}</span>
+            ${np?`<span class="pill alerta num">${np} pendência${np>1?"s":""}</span>`:""}
+          </div>
+        </div>
+      </button>`;
+    }).join("") : `<div class="empty">A enfermaria está vazia.</div>`}
+
+    ${S.patients.length ? "" : `<button class="btn ghost sm" data-act="seed" style="margin-top:10px">Carregar pacientes fictícios</button>`}
+
+    <p class="foot">Ferramenta pessoal de organização clínica.<br>Não substitui o prontuário. Não diagnostica, não prescreve, não interpreta exame.<br>Use apenas dados fictícios ou identificadores mínimos.</p>
+  </div>
+
+  <div class="fab"><div class="inner">
+    <button class="btn" data-act="new-patient">Novo paciente</button>
+  </div></div>`;
+}
+
+/* =========================================================================
+   4. PERFIL DO PACIENTE
+   ========================================================================= */
+const TABS = [["resumo","Resumo"],["evolucao","Evolução"],["problemas","Problemas"],["exames","Exames"],["condutas","Condutas"],["pendencias","Pendências"],["historico","Histórico"]];
+
+function patientView(){
+  const p = P(view.patientId);
+  if(!p){ view.name="home"; return homeView(); }
+  const st = STATUS[p.status];
+
+  return `
+  <header class="top"><div class="inner">
+    <button class="backbtn" data-act="home" aria-label="Voltar">&#8249;</button>
+    <div style="flex:1;min-width:0">
+      <div class="eyebrow">Leito ${esc(p.bed)} · ${age(p.birthDate)} anos · D${dayOfStay(p.admittedAt)}</div>
+      <h1 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</h1>
+    </div>
+    <span class="pill ${st.cor}"><span class="dot bg-${st.cor}"></span>${st.txt}</span>
+  </div></header>
+
+  <nav class="tabs"><div class="inner">
+    ${TABS.map(([k,l])=>`<button class="tab ${view.tab===k?"on":""}" data-act="tab" data-v="${k}">${l}</button>`).join("")}
+  </div></nav>
+
+  <div class="wrap">${tabContent(p)}</div>
+
+  <div class="fab"><div class="inner">${tabAction(p)}</div></div>`;
+}
+
+function tabAction(p){
+  const jaEvoluiu = evosOf(p.id).some(e=>e.date===today());
+  const map = {
+    resumo:     `<button class="btn" data-act="evolve">${jaEvoluiu?"Nova evolução de hoje":"Evoluir hoje"}</button>`,
+    evolucao:   `<button class="btn" data-act="evolve">${jaEvoluiu?"Nova evolução de hoje":"Evoluir hoje"}</button>`,
+    problemas:  `<button class="btn" data-act="new-problem">Adicionar problema</button>`,
+    exames:     `<button class="btn" data-act="new-lab">Adicionar resultado</button>`,
+    condutas:   `<button class="btn" data-act="new-conduct">Registrar conduta</button>`,
+    pendencias: `<button class="btn" data-act="new-task">Nova pendência</button>`,
+    historico:  `<button class="btn ghost" data-act="edit-patient">Editar dados da internação</button>`
+  };
+  return map[view.tab] || "";
+}
+
+function tabContent(p){
+  switch(view.tab){
+    case "resumo":     return tabResumo(p);
+    case "evolucao":   return tabEvolucao(p);
+    case "problemas":  return tabProblemas(p);
+    case "exames":     return tabExames(p);
+    case "condutas":   return tabCondutas(p);
+    case "pendencias": return tabPendencias(p);
+    case "historico":  return tabHistorico(p);
+  }
+  return "";
+}
+
+/* ---- Resumo ---- */
+function tabResumo(p){
+  const ult = evosOf(p.id)[0];
+  const v = ult && ult.vitals || {};
+  const ativos = problemsOf(p.id).filter(x=>x.status!=="resolvido");
+  const pend = openTasks(p.id);
+  const labs = ANALITOS.map(a=>{
+    const arr = labsOf(p.id).filter(l=>l.analyte===a.k).sort((x,y)=>x.date.localeCompare(y.date));
+    return arr.length ? {a, arr} : null;
+  }).filter(Boolean);
+
+  const vitalRow = (k,val,u) => `<div class="kv"><span class="k">${k}</span><span class="v num">${val?esc(val)+(u||""):"—"}</span></div>`;
+
+  return `
+    <h2>Identificação</h2>
+    <div class="card" style="padding:4px 13px">
+      <div class="kv"><span class="k">Diagnóstico principal</span><span class="v">${esc(p.mainDx||"—")}</span></div>
+      <div class="kv"><span class="k">Admissão</span><span class="v num">${fmtFull(p.admittedAt)}</span></div>
+      <div class="kv"><span class="k">Equipe</span><span class="v">${esc(p.team||"—")}</span></div>
+      <div class="kv"><span class="k">Alergias</span><span class="v" style="color:${p.allergies?"var(--vermelho)":"inherit"};font-weight:${p.allergies?700:550}">${esc(p.allergies||"Nenhuma registrada")}</span></div>
+      <div class="kv"><span class="k">Comorbidades</span><span class="v">${esc(p.comorbidities||"—")}</span></div>
+      <div class="kv"><span class="k">Medicações de uso</span><span class="v">${esc(p.meds||"—")}</span></div>
+    </div>
+
+    <h2>Últimos sinais vitais ${ult?`<span class="num" style="text-transform:none;letter-spacing:0">· ${fmt(ult.date)}</span>`:""}</h2>
+    ${ult ? `<div class="card" style="padding:4px 13px">
+      ${vitalRow("PA", (v.pas&&v.pad)?v.pas+"/"+v.pad:"", " mmHg")}
+      ${vitalRow("FC", v.fc, " bpm")}
+      ${vitalRow("FR", v.fr, " irpm")}
+      ${vitalRow("SpO₂", v.spo2, "%")}
+      ${vitalRow("Temperatura", v.temp, " °C")}
+      ${vitalRow("Glicemia", v.glic, " mg/dL")}
+      ${vitalRow("Oxigênio", v.o2, "")}
+    </div>` : `<div class="empty">Sem evolução registrada. Toque em “Evoluir hoje”.</div>`}
+
+    <h2>Problemas ativos</h2>
+    ${ativos.length ? ativos.map(pr=>{
+      const t = TREND[pr.trend];
+      return `<div class="item stripe ${t.cor}">
+        <h3>${esc(pr.title)}</h3>
+        <div class="small">${t.txt}${pr.updates.length?" · última nota em "+fmt(pr.updates[pr.updates.length-1].date):""}</div>
+      </div>`;
+    }).join("") : `<div class="empty">Nenhum problema ativo.</div>`}
+
+    <h2>Exames em série</h2>
+    ${labs.length ? labs.map(({a,arr})=>{
+      const last = arr[arr.length-1], prev = arr.length>1?arr[arr.length-2]:null;
+      const delta = prev ? (last.value>prev.value?"▲":last.value<prev.value?"▼":"=") : "";
+      return `<div class="kv">
+        <span class="k">${a.n}</span>
+        <span class="v num">${prev?esc(prev.value)+" → ":""}${esc(last.value)} ${esc(a.u)} ${delta}</span>
+      </div>`;
+    }).join("") : `<div class="empty">Nenhum resultado lançado.</div>`}
+
+    <h2>Pendências abertas</h2>
+    ${pend.length ? pend.map(t=>`<div class="item stripe ${PRIO[t.priority].cor}">
+      <div style="font-weight:600">${esc(t.description)}</div>
+      <div class="small">${PRIO[t.priority].txt} · ${fmt(t.dueDate)}</div></div>`).join("")
+      : `<div class="empty">Nenhuma pendência aberta.</div>`}`;
+}
+
+/* ---- Evolução ---- */
+function tabEvolucao(p){
+  const evos = evosOf(p.id);
+  if(!evos.length) return `<div style="margin-top:16px" class="empty">Nenhuma evolução registrada.<br>A primeira leva de 1 a 3 minutos.</div>`;
+  return `<h2>Evoluções</h2>` + evos.map(e=>{
+    const s = e.subj||{}, v = e.vitals||{}, ex = e.exam||{};
+    const cor = s.estado==="melhor"?"verde":s.estado==="pior"?"vermelho":"ambar";
+    const achados = Object.keys(ex).filter(k=>k!=="livre" && ex[k] && ex[k].length).map(k=>ex[k].join(", "));
+    return `<div class="item stripe ${cor}">
+      <div class="top">
+        <h3 class="num">${fmtFull(e.date)}</h3>
+        <span class="pill ${cor}">${esc(s.estado||"—")}</span>
+      </div>
+      ${s.sintomas&&s.sintomas.length?`<div class="small"><b>S:</b> ${esc(s.sintomas.join(", "))}${s.dorInt?` · dor ${esc(s.dorLocal||"")} ${esc(s.dorInt)}/10`:""}</div>`:`<div class="small"><b>S:</b> sem queixas registradas</div>`}
+      <div class="small num"><b>O:</b> ${(v.pas&&v.pad)?`PA ${esc(v.pas)}/${esc(v.pad)} · `:""}${v.fc?`FC ${esc(v.fc)} · `:""}${v.fr?`FR ${esc(v.fr)} · `:""}${v.spo2?`SpO₂ ${esc(v.spo2)}% · `:""}${v.temp?`T ${esc(v.temp)}°C`:""}</div>
+      ${achados.length?`<div class="small"><b>EF:</b> ${esc(achados.join(" · "))}</div>`:""}
+      ${ex.livre?`<div class="small" style="margin-top:6px">${br(ex.livre)}</div>`:""}
+      ${e.plano?`<div class="small" style="margin-top:6px"><b>P:</b> ${br(e.plano)}</div>`:""}
+      ${e.checklist&&e.checklist.length?`<div class="small" style="margin-top:6px;color:var(--verde)">Conferido: ${esc(e.checklist.join(", "))}</div>`:""}
+      <div class="rowbtns"><button class="mini" data-act="del-evo" data-id="${e.id}">Excluir</button></div>
+    </div>`;
+  }).join("");
+}
+
+/* ---- Problemas ---- */
+function tabProblemas(p){
+  const list = problemsOf(p.id);
+  if(!list.length) return `<div style="margin-top:16px" class="empty">Nenhum problema cadastrado.<br>É aqui que mora o acompanhamento longitudinal.</div>`;
+  const ordem = {ativo:0, acompanhamento:1, resolvido:2};
+  return `<h2>Problemas</h2>` + list.slice().sort((a,b)=>ordem[a.status]-ordem[b.status]).map(pr=>{
+    const t = TREND[pr.trend];
+    return `<div class="item stripe ${pr.status==="resolvido"?"":t.cor}">
+      <div class="top">
+        <h3 style="${pr.status==="resolvido"?"text-decoration:line-through;color:var(--muted)":""}">${esc(pr.title)}</h3>
+        <span class="pill ${pr.status==="resolvido"?"":t.cor}">${pr.status==="resolvido"?"Resolvido":t.txt}</span>
+      </div>
+      <div class="small">Desde ${fmt(pr.startedAt)}</div>
+      ${pr.updates.length?`<div style="margin-top:8px">${pr.updates.slice().reverse().map(u=>
+        `<div class="small" style="padding:5px 0;border-top:1px solid var(--line)"><span class="num">${fmt(u.date)}</span> — ${br(u.note)}</div>`).join("")}</div>`:""}
+      <div class="rowbtns">
+        <button class="mini" data-act="prob-note" data-id="${pr.id}">Nota do dia</button>
+        <button class="mini" data-act="prob-trend" data-id="${pr.id}" data-v="melhorando">Melhorando</button>
+        <button class="mini" data-act="prob-trend" data-id="${pr.id}" data-v="estavel">Estável</button>
+        <button class="mini" data-act="prob-trend" data-id="${pr.id}" data-v="piorando">Piorando</button>
+        <button class="mini" data-act="prob-resolve" data-id="${pr.id}">${pr.status==="resolvido"?"Reabrir":"Resolver"}</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+/* ---- Exames ---- */
+function spark(arr){
+  if(arr.length<2) return "";
+  const vals = arr.map(x=>Number(x.value)).filter(n=>!isNaN(n));
+  if(vals.length<2) return "";
+  const mn = Math.min(...vals), mx = Math.max(...vals), rg = (mx-mn)||1;
+  const w = 96, h = 26;
+  const pts = vals.map((v,i)=>`${(i/(vals.length-1)*w).toFixed(1)},${(h - (v-mn)/rg*h).toFixed(1)}`).join(" ");
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+    <polyline points="${pts}" fill="none" stroke="#155E75" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+function tabExames(p){
+  const all = labsOf(p.id);
+  if(!all.length) return `<div style="margin-top:16px" class="empty">Nenhum resultado lançado.<br>Digite os valores que importam e o app monta a série.</div>`;
+  return `<h2>Séries laboratoriais</h2>` + ANALITOS.map(a=>{
+    const arr = all.filter(l=>l.analyte===a.k).sort((x,y)=>x.date.localeCompare(y.date));
+    if(!arr.length) return "";
+    return `<div class="item">
+      <div class="top">
+        <div><h3>${a.n}</h3><div class="small num">${esc(a.u)}</div></div>
+        ${spark(arr)}
+      </div>
+      <div style="margin-top:8px">${arr.slice().reverse().map(l=>
+        `<div class="kv"><span class="k num">${fmtFull(l.date)}</span><span class="v num">${esc(l.value)}
+          <button class="mini" data-act="del-lab" data-id="${l.id}" style="margin-left:8px">×</button></span></div>`).join("")}</div>
+    </div>`;
+  }).join("");
+}
+
+/* ---- Condutas ---- */
+function tabCondutas(p){
+  const list = conductsOf(p.id);
+  if(!list.length) return `<div style="margin-top:16px" class="empty">Nenhuma conduta registrada.<br>O app não sugere conduta — só guarda a sua.</div>`;
+  return `<h2>Condutas</h2>` + list.map(c=>`<div class="item">
+    <div class="top">
+      <div style="min-width:0"><h3>${esc(c.kind)}</h3><div class="small">${br(c.description)}</div></div>
+      <span class="pill num">${fmt(c.date)}</span>
+    </div>
+    <div class="rowbtns"><button class="mini" data-act="del-conduct" data-id="${c.id}">Excluir</button></div>
+  </div>`).join("");
+}
+
+/* ---- Pendências ---- */
+function tabPendencias(p){
+  const list = S.tasks.filter(t=>t.patientId===p.id)
+    .sort((a,b)=> (a.status==="pendente"?0:1)-(b.status==="pendente"?0:1) || String(a.dueDate).localeCompare(String(b.dueDate)));
+  if(!list.length) return `<div style="margin-top:16px" class="empty">Nenhuma pendência.<br>“Repetir hemograma amanhã” vira um item aqui.</div>`;
+  return `<h2>Pendências</h2>` + list.map(t=>{
+    const done = t.status!=="pendente";
+    return `<div class="item stripe ${done?"":PRIO[t.priority].cor}" style="${done?"opacity:.55":""}">
+      <div class="top">
+        <div style="min-width:0">
+          <div style="font-weight:600;${done?"text-decoration:line-through":""}">${esc(t.description)}</div>
+          <div class="small num">${PRIO[t.priority].txt} · ${fmt(t.dueDate)} · ${esc(t.status)}</div>
+        </div>
+        <button class="mini ${done?"":"done"}" data-act="task-toggle" data-id="${t.id}">${done?"Reabrir":"Feito"}</button>
+      </div>
+      <div class="rowbtns">
+        <button class="mini" data-act="task-postpone" data-id="${t.id}">Adiar 1 dia</button>
+        <button class="mini" data-act="del-task" data-id="${t.id}">Excluir</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+/* ---- Histórico ---- */
+function tabHistorico(p){
+  const ev = [];
+  ev.push({d:p.admittedAt, t:"Admissão", x:p.mainDx||""});
+  evosOf(p.id).forEach(e=>ev.push({d:e.date, t:"Evolução", x:(e.subj&&e.subj.estado)?"Paciente "+e.subj.estado:""}));
+  problemsOf(p.id).forEach(pr=>{
+    ev.push({d:pr.startedAt, t:"Problema aberto", x:pr.title});
+    pr.updates.forEach(u=>ev.push({d:u.date, t:"Nota de problema", x:pr.title+" — "+u.note}));
+    if(pr.resolvedAt) ev.push({d:pr.resolvedAt, t:"Problema resolvido", x:pr.title});
+  });
+  conductsOf(p.id).forEach(c=>ev.push({d:c.date, t:"Conduta", x:c.kind+" — "+c.description}));
+  labsOf(p.id).forEach(l=>{
+    const a = ANALITOS.find(x=>x.k===l.analyte);
+    ev.push({d:l.date, t:"Exame", x:(a?a.n:l.analyte)+" "+l.value+" "+(a?a.u:"")});
+  });
+  S.tasks.filter(t=>t.patientId===p.id).forEach(t=>ev.push({d:t.createdAt, t:"Pendência criada", x:t.description}));
+
+  ev.sort((a,b)=>String(b.d).localeCompare(String(a.d)));
+  return `<h2>Linha do tempo</h2>` + ev.map(e=>`<div class="item" style="padding:10px 13px">
+    <div class="top">
+      <div style="min-width:0"><div style="font-weight:600;font-size:14px">${esc(e.t)}</div>
+      <div class="small">${esc(e.x)}</div></div>
+      <span class="pill num">${fmt(e.d)}</span>
+    </div></div>`).join("");
+}
+
+/* =========================================================================
+   5. PAINÉIS DE ENTRADA
+   ========================================================================= */
+const sheetEl = document.getElementById("sheet");
+let sheetSave = null;
+
+function openSheet(title, body, onSave, saveLabel){
+  sheetSave = onSave;
+  sheetEl.innerHTML = `
+    <div class="sheethead"><div class="inner">
+      <button class="xbtn" data-act="close-sheet">Cancelar</button>
+      <strong>${esc(title)}</strong>
+      <button class="xbtn" data-act="save-sheet" style="font-weight:700">${esc(saveLabel||"Salvar")}</button>
+    </div></div>
+    <div class="wrap" style="padding-top:14px;padding-bottom:40px">${body}
+      <button class="btn accent" data-act="save-sheet" style="margin-top:22px">${esc(saveLabel||"Salvar")}</button>
+    </div>`;
+  sheetEl.classList.add("open");
+  sheetEl.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+}
+function closeSheet(){
+  sheetEl.classList.remove("open"); sheetEl.innerHTML = ""; sheetSave = null;
+  document.body.style.overflow = "";
+}
+const val = n => { const el = sheetEl.querySelector(`[name="${n}"]`); return el ? el.value.trim() : ""; };
+const picked = g => Array.from(sheetEl.querySelectorAll(`.chip.on[data-g="${g}"]`)).map(b=>b.dataset.v);
+const pickedOne = g => picked(g)[0] || "";
+
+function chipGroup(g, opts, mode, sel, cor){
+  return `<div class="chips" data-mode="${mode}">` + opts.map(o=>{
+    const [v,l] = Array.isArray(o)?o:[o,o];
+    const on = Array.isArray(sel) ? sel.includes(v) : sel===v;
+    return `<button type="button" class="chip ${on?"on":""} ${cor||""}" data-g="${g}" data-v="${esc(v)}">${esc(l)}</button>`;
+  }).join("") + `</div>`;
+}
+
+/* ---- Admissão ---- */
+function sheetPatient(existing){
+  const p = existing || {};
+  openSheet(existing?"Editar internação":"Admissão", `
+    <div class="banner">Use identificador mínimo: iniciais e leito bastam. Não registre CPF nem cartão SUS — o app não tem esse campo de propósito.</div>
+    <label class="f">Nome ou identificador</label><input name="name" value="${esc(p.name||"")}" placeholder="J. da S." autocomplete="off">
+    <div class="grid2">
+      <div><label class="f">Leito</label><input name="bed" value="${esc(p.bed||"")}" inputmode="numeric" placeholder="12"></div>
+      <div><label class="f">Nascimento</label><input name="birthDate" type="date" value="${esc(p.birthDate||"")}"></div>
+    </div>
+    <div class="grid2">
+      <div><label class="f">Admissão</label><input name="admittedAt" type="date" value="${esc(p.admittedAt||today())}"></div>
+      <div><label class="f">Sexo</label>
+        <select name="sex"><option value="">—</option>
+        ${["Feminino","Masculino"].map(s=>`<option ${p.sex===s?"selected":""}>${s}</option>`).join("")}</select></div>
+    </div>
+    <label class="f">Diagnóstico principal</label><input name="mainDx" value="${esc(p.mainDx||"")}" placeholder="Pneumonia adquirida na comunidade">
+    <label class="f">Equipe ou preceptor</label><input name="team" value="${esc(p.team||"")}">
+    <label class="f">Alergias</label><input name="allergies" value="${esc(p.allergies||"")}" placeholder="Nenhuma conhecida">
+    <label class="f">Comorbidades</label><textarea name="comorbidities">${esc(p.comorbidities||"")}</textarea>
+    <label class="f">Medicações de uso</label><textarea name="meds">${esc(p.meds||"")}</textarea>
+    <label class="f">História da doença atual</label><textarea name="hda">${esc(p.hda||"")}</textarea>
+    <label class="f">Status clínico</label>
+    ${chipGroup("status",[["estavel","Estável"],["atencao","Atenção"],["critico","Crítico"]],"one",p.status||"estavel")}
+    ${existing?`<button class="btn ghost sm" data-act="discharge" style="margin-top:20px">Dar alta e arquivar</button>`:""}
+  `, () => {
+    const name = val("name") || "Sem nome";
+    if(existing){
+      Object.assign(existing,{
+        name, bed:val("bed"), birthDate:val("birthDate"), admittedAt:val("admittedAt"), sex:val("sex"),
+        mainDx:val("mainDx"), team:val("team"), allergies:val("allergies"), comorbidities:val("comorbidities"),
+        meds:val("meds"), hda:val("hda"), status:pickedOne("status")||"estavel", updatedAt:new Date().toISOString()
+      });
+    } else {
+      const np = {
+        id:uid(), name, bed:val("bed")||"—", birthDate:val("birthDate"), admittedAt:val("admittedAt")||today(),
+        sex:val("sex"), mainDx:val("mainDx"), team:val("team"), allergies:val("allergies"),
+        comorbidities:val("comorbidities"), meds:val("meds"), hda:val("hda"),
+        status:pickedOne("status")||"estavel", recordCode:"", createdAt:new Date().toISOString(),
+        updatedAt:new Date().toISOString(), deletedAt:null, dischargedAt:null
+      };
+      S.patients.push(np);
+      view = {...view, name:"patient", patientId:np.id, tab:"resumo"};
+    }
+  }, existing?"Salvar":"Admitir");
+}
+
+/* ---- Evolução diária ---- */
+function sheetEvolution(p){
+  const ativos = problemsOf(p.id).filter(x=>x.status!=="resolvido");
+  openSheet("Evolução · "+p.name, `
+    <div class="eyebrow">S — Subjetivo</div>
+    <label class="f">Estado em relação a ontem</label>
+    ${chipGroup("estado",[["melhor","Melhor"],["igual","Igual"],["pior","Pior"],["sem informar","Sem condições de informar"]],"one","igual")}
+    <label class="f">Sintomas</label>
+    ${chipGroup("sintomas",["Dor","Dispneia","Náuseas","Vômitos","Tosse","Secreção","Febre","Calafrios","Tontura","Alteração de consciência"],"many",[])}
+    <div class="grid2">
+      <div><label class="f">Local da dor</label><input name="dorLocal" placeholder="—"></div>
+      <div><label class="f">Intensidade 0–10</label><input name="dorInt" type="number" min="0" max="10" inputmode="numeric"></div>
+    </div>
+    <label class="f">Dieta, diurese, evacuação, sono, mobilidade</label>
+    ${chipGroup("rotina",["Aceitou dieta","Dieta reduzida","Diurese preservada","Oligúria","Evacuou","Não evacuou","Sono preservado","Insônia","Deambula","Restrito ao leito"],"many",[])}
+    <label class="f">Relato do paciente ou da família</label><textarea name="relato" placeholder="Campo livre"></textarea>
+
+    <div class="eyebrow" style="margin-top:26px">O — Objetivo</div>
+    <div class="grid3 vital" style="margin-top:8px">
+      <div><label>PA sist</label><input name="pas" type="number" inputmode="numeric"></div>
+      <div><label>PA diast</label><input name="pad" type="number" inputmode="numeric"></div>
+      <div><label>FC</label><input name="fc" type="number" inputmode="numeric"></div>
+      <div><label>FR</label><input name="fr" type="number" inputmode="numeric"></div>
+      <div><label>SpO₂ %</label><input name="spo2" type="number" inputmode="numeric"></div>
+      <div><label>Temp °C</label><input name="temp" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>Glicemia</label><input name="glic" type="number" inputmode="numeric"></div>
+      <div><label>Diurese mL</label><input name="diurese" type="number" inputmode="numeric"></div>
+      <div><label>O₂</label><input name="o2" placeholder="AA"></div>
+    </div>
+
+    <label class="f">Geral</label>${chipGroup("geral",["Bom estado","Regular estado","Mau estado","Hidratado","Desidratado","Ictérico","Pálido"],"many",[])}
+    <label class="f">Neurológico</label>${chipGroup("neuro",["Lúcido e orientado","Sonolento","Confuso","Agitado","Déficit focal"],"many",[])}
+    <label class="f">Cardiovascular</label>${chipGroup("cardio",["Sem alterações","Taquicardia","Bradicardia","Arritmia","Edema","Sopro","Perfusão lentificada"],"many",[])}
+    <label class="f">Respiratório</label>${chipGroup("resp",["Eupneico","Dispneico","MV preservado","MV diminuído","Crepitações","Sibilos","Uso de musculatura acessória"],"many",[])}
+    <label class="f">Abdome</label>${chipGroup("abdome",["Plano","Flácido","Doloroso","Distendido","RHA presentes","RHA ausentes","Visceromegalia"],"many",[])}
+    <label class="f">Extremidades e pele</label>${chipGroup("pele",["Sem alterações","Edema","Lesões","Perfusão alterada","Panturrilhas livres","Úlcera por pressão"],"many",[])}
+    <label class="f">Exame físico — texto livre</label><textarea name="exlivre"></textarea>
+
+    <div class="eyebrow" style="margin-top:26px">A / P — Avaliação e plano</div>
+    <label class="f">Plano do dia</label><textarea name="plano" placeholder="O que será feito hoje"></textarea>
+    ${ativos.length?`<label class="f">Atualizar problemas com esta nota</label>
+      ${chipGroup("probs",ativos.map(x=>[x.id,x.title]),"many",[])}
+      <input name="probnota" placeholder="Nota aplicada aos problemas marcados">`:""}
+    <label class="f">Nova pendência (opcional)</label>
+    <input name="pend" placeholder="Repetir hemograma amanhã">
+    <div class="grid2" style="margin-top:8px">
+      <div><label class="f">Vence em</label><input name="pendData" type="date" value="${today()}"></div>
+      <div><label class="f">Prioridade</label>${chipGroup("prio",[["alta","Alta"],["media","Média"],["baixa","Baixa"]],"one","media")}</div>
+    </div>
+
+    <div class="eyebrow" style="margin-top:26px">Checklist de segurança — só lembrete</div>
+    ${chipGroup("check",CHECKLIST,"many",[])}
+  `, () => {
+    const ev = {
+      id:uid(), patientId:p.id, date:today(), createdAt:new Date().toISOString(),
+      subj:{ estado:pickedOne("estado"), sintomas:picked("sintomas"), dorLocal:val("dorLocal"),
+             dorInt:val("dorInt"), rotina:picked("rotina"), relato:val("relato") },
+      vitals:{ pas:val("pas"), pad:val("pad"), fc:val("fc"), fr:val("fr"), spo2:val("spo2"),
+               temp:val("temp"), glic:val("glic"), diurese:val("diurese"), o2:val("o2") },
+      exam:{ geral:picked("geral"), neuro:picked("neuro"), cardio:picked("cardio"), resp:picked("resp"),
+             abdome:picked("abdome"), pele:picked("pele"), livre:val("exlivre") },
+      plano:val("plano"), checklist:picked("check")
+    };
+    S.evolutions.push(ev);
+
+    const nota = val("probnota");
+    if(nota) picked("probs").forEach(pid=>{
+      const pr = S.problems.find(x=>x.id===pid);
+      if(pr) pr.updates.push({date:today(), note:nota});
+    });
+
+    const d = val("pend");
+    if(d) S.tasks.push({ id:uid(), patientId:p.id, description:d, dueDate:val("pendData")||today(),
+                         priority:pickedOne("prio")||"media", status:"pendente", createdAt:today() });
+    view.tab = "evolucao";
+  }, "Salvar evolução");
+}
+
+/* ---- Demais painéis ---- */
+function sheetProblem(p){
+  openSheet("Novo problema", `
+    <label class="f">Problema</label><input name="title" placeholder="Pneumonia" autocomplete="off">
+    <label class="f">Início</label><input name="startedAt" type="date" value="${today()}">
+    <label class="f">Tendência</label>
+    ${chipGroup("trend",[["melhorando","Melhorando"],["estavel","Em acompanhamento"],["piorando","Piorando"]],"one","estavel")}
+    <label class="f">Primeira nota</label><textarea name="note"></textarea>
+  `, () => {
+    const t = val("title"); if(!t) return;
+    S.problems.push({ id:uid(), patientId:p.id, title:t, status:"ativo", trend:pickedOne("trend")||"estavel",
+      startedAt:val("startedAt")||today(), resolvedAt:null,
+      updates: val("note") ? [{date:today(), note:val("note")}] : [] });
+  }, "Adicionar");
+}
+
+function sheetProblemNote(pr){
+  openSheet("Nota do dia", `
+    <p class="small">${esc(pr.title)}</p>
+    <label class="f">Nota</label><textarea name="note" placeholder="Melhora clínica, afebril, redução da necessidade de O₂"></textarea>
+    <label class="f">Data</label><input name="date" type="date" value="${today()}">
+  `, () => { const n = val("note"); if(n) pr.updates.push({date:val("date")||today(), note:n}); }, "Adicionar");
+}
+
+function sheetLab(p){
+  openSheet("Resultado de exame", `
+    <div class="banner">Digite o valor conferido por você. O app nunca preenche nem interpreta resultado sozinho.</div>
+    <label class="f">Analito</label>
+    <select name="analyte">${ANALITOS.map(a=>`<option value="${a.k}">${a.n} (${a.u})</option>`).join("")}</select>
+    <div class="grid2">
+      <div><label class="f">Valor</label><input name="value" type="number" step="0.01" inputmode="decimal"></div>
+      <div><label class="f">Data</label><input name="date" type="date" value="${today()}"></div>
+    </div>
+  `, () => {
+    const v = val("value"); if(v==="") return;
+    S.labs.push({ id:uid(), patientId:p.id, analyte:val("analyte"), value:Number(v),
+                  date:val("date")||today(), source:"manual", confirmedByUser:true });
+  }, "Lançar");
+}
+
+function sheetConduct(p){
+  openSheet("Conduta", `
+    <label class="f">Tipo</label>${chipGroup("kind",CONDUTAS,"one","Medicação iniciada")}
+    <label class="f">Descrição</label><textarea name="desc" placeholder="Ceftriaxona 1g EV 12/12h"></textarea>
+    <label class="f">Data</label><input name="date" type="date" value="${today()}">
+  `, () => {
+    const d = val("desc"); if(!d) return;
+    S.conducts.push({ id:uid(), patientId:p.id, kind:pickedOne("kind")||"Outra", description:d,
+                      status:"realizada", date:val("date")||today() });
+  }, "Registrar");
+}
+
+function sheetTask(p){
+  openSheet("Nova pendência", `
+    <label class="f">Descrição</label><input name="desc" placeholder="Ver resultado da tomografia" autocomplete="off">
+    <label class="f">Vence em</label><input name="date" type="date" value="${today()}">
+    <label class="f">Prioridade</label>${chipGroup("prio",[["alta","Alta"],["media","Média"],["baixa","Baixa"]],"one","media")}
+  `, () => {
+    const d = val("desc"); if(!d) return;
+    S.tasks.push({ id:uid(), patientId:p.id, description:d, dueDate:val("date")||today(),
+                   priority:pickedOne("prio")||"media", status:"pendente", createdAt:today() });
+  }, "Criar");
+}
+
+/* =========================================================================
+   6. EVENTOS
+   ========================================================================= */
+document.addEventListener("click", ev => {
+  const chip = ev.target.closest(".chip[data-g]");
+  if (chip && sheetEl.contains(chip)){
+    const mode = chip.parentElement.dataset.mode;
+    if (mode === "one") chip.parentElement.querySelectorAll(".chip").forEach(c=>c.classList.remove("on"));
+    chip.classList.toggle("on");
+    return;
+  }
+
+  const b = ev.target.closest("[data-act]");
+  if(!b) return;
+  const a = b.dataset.act, id = b.dataset.id, v = b.dataset.v;
+  const p = P(view.patientId);
+
+  switch(a){
+    case "close-sheet": closeSheet(); render(); break;
+    case "save-sheet": { const fn = sheetSave; closeSheet(); if(fn) fn(); commit(); break; }
+
+    case "home": view = {...view, name:"home", patientId:null}; render(); break;
+    case "open": view = {...view, name:"patient", patientId:id, tab:"resumo"}; render(); break;
+    case "tab": view.tab = v; render(); break;
+    case "sort": view.sort = v; render(); break;
+
+    case "new-patient":  sheetPatient(null); break;
+    case "edit-patient": sheetPatient(p); break;
+    case "discharge":
+      if(confirm("Dar alta e remover da enfermaria? Os registros ficam guardados.")){
+        p.dischargedAt = today(); closeSheet(); view = {...view, name:"home", patientId:null}; commit();
+      }
+      break;
+
+    case "evolve":       sheetEvolution(p); break;
+    case "new-problem":  sheetProblem(p); break;
+    case "new-lab":      sheetLab(p); break;
+    case "new-conduct":  sheetConduct(p); break;
+    case "new-task":     sheetTask(p); break;
+
+    case "prob-note":    sheetProblemNote(S.problems.find(x=>x.id===id)); break;
+    case "prob-trend":   { const pr = S.problems.find(x=>x.id===id); pr.trend = v; pr.status = "ativo"; commit(); break; }
+    case "prob-resolve": {
+      const pr = S.problems.find(x=>x.id===id);
+      if(pr.status==="resolvido"){ pr.status="ativo"; pr.resolvedAt=null; }
+      else { pr.status="resolvido"; pr.resolvedAt=today(); }
+      commit(); break;
+    }
+
+    case "task-done":
+    case "task-toggle": {
+      const t = S.tasks.find(x=>x.id===id);
+      t.status = t.status==="pendente" ? "concluída" : "pendente";
+      commit(); break;
+    }
+    case "task-postpone": {
+      const t = S.tasks.find(x=>x.id===id);
+      const d = new Date((t.dueDate||today())+"T00:00:00"); d.setDate(d.getDate()+1);
+      t.dueDate = d.toISOString().slice(0,10); t.status="adiada"; t.status="pendente"; commit(); break;
+    }
+
+    case "del-evo":     if(confirm("Excluir esta evolução?")){ S.evolutions = S.evolutions.filter(x=>x.id!==id); commit(); } break;
+    case "del-lab":     S.labs = S.labs.filter(x=>x.id!==id); commit(); break;
+    case "del-conduct": S.conducts = S.conducts.filter(x=>x.id!==id); commit(); break;
+    case "del-task":    S.tasks = S.tasks.filter(x=>x.id!==id); commit(); break;
+
+    case "seed": seed(); commit(); break;
+  }
+});
+
+/* =========================================================================
+   7. DADOS FICTÍCIOS
+   ========================================================================= */
+function seed(){
+  const dAgo = n => { const d = new Date(); d.setDate(d.getDate()-n); return d.toISOString().slice(0,10); };
+  const mk = (name,bed,birth,adm,dx,st,extra) => Object.assign({
+    id:uid(), name, bed, birthDate:birth, admittedAt:adm, mainDx:dx, status:st, sex:"", team:"Clínica Médica",
+    allergies:"Nenhuma conhecida", comorbidities:"", meds:"", hda:"", recordCode:"FICT-"+bed,
+    createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(), deletedAt:null, dischargedAt:null
+  }, extra||{});
+
+  const a = mk("João da Silva (fictício)","12","1959-04-12",dAgo(3),"Pneumonia adquirida na comunidade","atencao",
+    {comorbidities:"Hipertensão, DPOC", meds:"Losartana 50 mg, formoterol"});
+  const b = mk("Maria Oliveira (fictícia)","14","1952-09-30",dAgo(6),"Insuficiência cardíaca descompensada","estavel",
+    {comorbidities:"IC com FE reduzida, fibrilação atrial", allergies:"Dipirona", meds:"Furosemida, carvedilol"});
+  const c = mk("Carlos Souza (fictício)","18","1974-01-08",dAgo(1),"Lesão renal aguda","critico",
+    {comorbidities:"Diabetes tipo 2", meds:"Metformina"});
+  S.patients.push(a,b,c);
+
+  S.problems.push(
+    {id:uid(),patientId:a.id,title:"Pneumonia",status:"ativo",trend:"melhorando",startedAt:dAgo(3),resolvedAt:null,
+     updates:[{date:dAgo(1),note:"Afebril há 24h, menor necessidade de O₂."}]},
+    {id:uid(),patientId:a.id,title:"Anemia",status:"ativo",trend:"estavel",startedAt:dAgo(2),resolvedAt:null,
+     updates:[{date:dAgo(1),note:"Hb em queda discreta, sem sangramento evidente."}]},
+    {id:uid(),patientId:c.id,title:"Lesão renal aguda",status:"ativo",trend:"melhorando",startedAt:dAgo(1),resolvedAt:null,
+     updates:[{date:today(),note:"Creatinina em queda após hidratação."}]}
+  );
+
+  const lab = (pid,k,val,d) => S.labs.push({id:uid(),patientId:pid,analyte:k,value:val,date:d,source:"manual",confirmedByUser:true});
+  lab(a.id,"HB",8.2,dAgo(3)); lab(a.id,"HB",7.8,dAgo(1)); lab(a.id,"HB",8.6,today());
+  lab(a.id,"LEUCO",14200,dAgo(3)); lab(a.id,"LEUCO",10800,today());
+  lab(a.id,"PCR",180,dAgo(3)); lab(a.id,"PCR",96,today());
+  lab(c.id,"CREAT",2.1,dAgo(1)); lab(c.id,"CREAT",1.6,today());
+  lab(c.id,"K",5.4,dAgo(1)); lab(c.id,"K",4.8,today());
+
+  S.conducts.push(
+    {id:uid(),patientId:a.id,kind:"Medicação iniciada",description:"Ceftriaxona 1 g EV 24/24h",status:"realizada",date:dAgo(3)},
+    {id:uid(),patientId:c.id,kind:"Exame solicitado",description:"Ureia, creatinina e eletrólitos para amanhã",status:"realizada",date:today()}
+  );
+
+  S.tasks.push(
+    {id:uid(),patientId:a.id,description:"Repetir hemograma",dueDate:today(),priority:"media",status:"pendente",createdAt:dAgo(1)},
+    {id:uid(),patientId:a.id,description:"Ver resultado da tomografia de tórax",dueDate:today(),priority:"alta",status:"pendente",createdAt:dAgo(1)},
+    {id:uid(),patientId:c.id,description:"Reavaliar diurese das últimas 24h",dueDate:today(),priority:"alta",status:"pendente",createdAt:today()},
+    {id:uid(),patientId:b.id,description:"Pesar em jejum",dueDate:today(),priority:"baixa",status:"pendente",createdAt:dAgo(1)}
+  );
+
+  S.evolutions.push({
+    id:uid(), patientId:a.id, date:dAgo(1), createdAt:new Date().toISOString(),
+    subj:{estado:"melhor",sintomas:["Tosse"],dorLocal:"",dorInt:"",rotina:["Aceitou dieta","Diurese preservada"],relato:"Refere melhora da falta de ar."},
+    vitals:{pas:"128",pad:"76",fc:"88",fr:"20",spo2:"94",temp:"36.6",glic:"",diurese:"1400",o2:"Cateter 2 L/min"},
+    exam:{geral:["Regular estado"],neuro:["Lúcido e orientado"],cardio:["Sem alterações"],resp:["MV diminuído","Crepitações"],abdome:["Plano","Flácido"],pele:["Sem alterações"],livre:"Crepitações em base direita."},
+    plano:"Manter antibiótico, desmame de O₂ conforme tolerância.", checklist:["Antibiótico","Profilaxia de TEV"]
+  });
+}
+
+/* =========================================================================
+   8. INICIALIZAÇÃO
+   ========================================================================= */
+function render(){
+  document.getElementById("root").innerHTML = view.name==="home" ? homeView() : patientView();
+  window.scrollTo(0,0);
+}
+(async function boot(){
+  const loaded = await Store.load();
+  if (loaded && loaded.patients) S = Object.assign(S, loaded);
+  render();
+})();
+</script>
+</body>
+</html>
